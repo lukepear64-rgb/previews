@@ -382,14 +382,20 @@ function render(rows,updated,manual){const before={n:DATA.length,rep:DATA.filter
 /* data */
 let KEY='';
 const ok=k=>/^[0-9a-f]{64}$/.test(k);
-async function load(k){
- const res=await fetch('data.json?v='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('no data');
- const {p}=await res.json();
+async function dec(k,p){
  const kb=new Uint8Array(k.match(/../g).map(h=>parseInt(h,16)));
  const raw=Uint8Array.from(atob(p),c=>c.charCodeAt(0));
  const key=await crypto.subtle.importKey('raw',kb,'AES-GCM',false,['decrypt']);
  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.slice(0,12)},key,raw.slice(12));
  return JSON.parse(new TextDecoder().decode(pt));}
+/* numbers come from data.json; older versions of the bot put them inside index.html instead: use whichever is newer */
+async function load(k){
+ const v='?v='+Date.now();
+ const a=fetch('data.json'+v,{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>j&&dec(k,j.p)).catch(()=>null);
+ const b=fetch('index.html'+v,{cache:'no-store'}).then(r=>r.ok?r.text():'').then(h=>{const m=h.match(/const PAYLOAD="([A-Za-z0-9+\/=]{20,})"/);return m?dec(k,m[1]):null;}).catch(()=>null);
+ const got=(await Promise.all([a,b])).filter(Boolean);
+ if(!got.length)throw new Error('no data');
+ return got.sort((x,y)=>y.updated.localeCompare(x.updated))[0];}
 async function refresh(manual){const b=$('#rf');if(b.classList.contains('busy'))return;b.classList.remove('ok');b.classList.add('busy');swapText($('#rfl'),'Checking');
  try{const d=await load(KEY);render(d.rows,d.updated,manual);b.classList.remove('busy');b.classList.add('ok');swapText($('#rfl'),'Up to date');
   setTimeout(()=>{b.classList.remove('ok');swapText($('#rfl'),'Refresh');},2200);}
