@@ -395,12 +395,15 @@ async function load(k){
  const b=fetch('index.html'+v,{cache:'no-store'}).then(r=>r.ok?r.text():'').then(h=>{const m=h.match(/const PAYLOAD="([A-Za-z0-9+\/=]{20,})"/);return m?dec(k,m[1]):null;}).catch(()=>null);
  const got=(await Promise.all([a,b])).filter(Boolean);
  if(!got.length)throw new Error('no data');
- return got.sort((x,y)=>y.updated.localeCompare(x.updated))[0];}
+ return got.sort((x,y)=>(y.rows.length-x.rows.length)||y.updated.localeCompare(x.updated))[0];}
 async function refresh(manual){const b=$('#rf');if(b.classList.contains('busy'))return;b.classList.remove('ok');b.classList.add('busy');swapText($('#rfl'),'Checking');
  try{const d=await load(KEY);render(d.rows,d.updated,manual);b.classList.remove('busy');b.classList.add('ok');swapText($('#rfl'),'Up to date');
   setTimeout(()=>{b.classList.remove('ok');swapText($('#rfl'),'Refresh');},2200);}
  catch(e){b.classList.remove('busy');swapText($('#rfl'),'Refresh');if(manual)toast('Couldn\'t refresh. Check your connection.');}}
-$('#rf').onclick=()=>refresh(true);
+const VER='104c7bb05c';
+async function selfUpdate(){try{const h=await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'}).then(r=>r.text());
+ const m=h.match(/const VER='([^']+)'/);if(m&&m[1]!==VER&&m[1]!=='APP'+'VER')location.replace(location.pathname+'?v='+Date.now()+location.hash);}catch(e){}}
+$('#rf').onclick=()=>{selfUpdate();refresh(true);};
 function ask(msg){$('#app').hidden=true;$('#keybox').hidden=false;$('#keyerr').textContent=msg||'';
  const go=async()=>{const inp=$('#keyin'),v=inp.value.trim(),k=(v.split('#').pop()||'').toLowerCase();
   const fail=m=>{$('#keyerr').textContent=m;inp.classList.add('bad');$('#keybox').classList.remove('shake');void $('#keybox').offsetWidth;$('#keybox').classList.add('shake');};
@@ -411,7 +414,7 @@ function ask(msg){$('#app').hidden=true;$('#keybox').hidden=false;$('#keyerr').t
 (async()=>{const h=location.hash.slice(1).toLowerCase(),k=ok(h)?h:LS.get('key','');
  if(!ok(k))return ask();
  try{const d=await load(k);KEY=k;LS.set('key',k);render(d.rows,d.updated);}catch(e){ask('Your saved code no longer works. Paste your link again.');}})();
-setInterval(()=>{if(KEY&&!document.hidden)refresh(false);},60000);
+setInterval(()=>{if(KEY&&!document.hidden){selfUpdate();refresh(false);}},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&KEY)refresh(false);});
 }
 </script>
