@@ -209,6 +209,20 @@ canvas#cf{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
 .key input.bad{border-color:var(--red)}
 .key button{margin-top:10px;width:100%;height:48px;border:0;border-radius:12px;background:var(--lime);color:#0b0e0d;font-weight:800;font-size:15px;cursor:pointer}
 .key .err{color:var(--red);font-size:13px;margin-top:8px;min-height:1.2em}
+/* run sheet */
+.run{height:44px;border-radius:13px;border:0;background:var(--lime);color:#0b0e0d;display:flex;align-items:center;gap:7px;padding:0 14px 0 12px;cursor:pointer;font:800 13.5px Manrope,sans-serif;transition:transform .15s}
+.run:active{transform:scale(.96)}.run svg{width:18px;height:18px}
+.sheetbg{position:fixed;inset:0;background:#000a;z-index:50;display:flex;align-items:flex-end;justify-content:center;opacity:0;pointer-events:none;transition:opacity .25s}
+.sheetbg.open{opacity:1;pointer-events:auto}
+.sheet{width:100%;max-width:460px;background:var(--p);border:1px solid var(--line);border-radius:22px 22px 0 0;padding:22px 20px calc(22px + env(safe-area-inset-bottom));transform:translateY(40px);transition:transform .35s var(--spring)}
+.sheetbg.open .sheet{transform:none}
+.sheet h2{margin:0 0 6px;font-size:20px}.sheet p,.sheet li{color:var(--mut);font-size:14px;margin:0 0 10px}.sheet ol{padding-left:20px;margin:0 0 12px}
+.sheet a{color:var(--cyan)}
+.sheet input{width:100%;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 14px;font:500 16px Manrope,sans-serif;margin-bottom:10px}
+.sheet button.go{width:100%;height:50px;border:0;border-radius:13px;background:var(--lime);color:#0b0e0d;font-weight:800;font-size:15px;cursor:pointer}
+.sheet button.go:disabled{opacity:.5}
+.sheet .lnk{background:none;border:0;color:var(--mut);font:600 13px Manrope,sans-serif;margin-top:12px;cursor:pointer;text-decoration:underline}
+.sheet .st{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13.5px;margin-bottom:12px;color:var(--ink)}
 .shake{animation:shake .45s cubic-bezier(.36,.07,.19,.97)}
 @keyframes shake{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(4px)}30%,50%,70%{transform:translateX(-8px)}40%,60%{transform:translateX(8px)}}
 :focus-visible{outline:2px solid var(--lime);outline-offset:2px}
@@ -234,6 +248,7 @@ canvas#cf{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
         </span>
         <span class="rfl swap" id="rfl"><span>Refresh</span></span>
       </button>
+      <button class="run" id="runb" aria-label="Run the bot now"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>Run</button>
     </div>
   </header>
   <main id="app">
@@ -266,6 +281,27 @@ canvas#cf{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
   </div>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"><i><svg viewBox="0 0 24 24" fill="none" stroke="#0b0e0d" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i><span id="tmsg"></span><button id="tx" aria-label="Close">✕</button></div>
+<div class="sheetbg" id="sheetbg"><div class="sheet" role="dialog" aria-label="Run the bot">
+  <div id="needtok" hidden>
+    <h2>Connect GitHub (once)</h2>
+    <p>To start the bot from your phone, the app needs a GitHub key that can only run your bot.</p>
+    <ol><li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub: new key</a> and sign in.</li>
+    <li>Name it "Email Stats", set Expiration to 1 year.</li>
+    <li>Repository access: <b>Only select repositories</b> → <b>preview-bot</b>.</li>
+    <li>Permissions → Repository → <b>Actions: Read and write</b>.</li>
+    <li>Generate, copy it, and paste it here.</li></ol>
+    <input id="tokin" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…">
+    <button class="go" id="tokbtn">Save key</button>
+  </div>
+  <div id="hastok" hidden>
+    <h2>Run the bot</h2>
+    <div class="st" id="runst">Checking last run…</div>
+    <p>How many emails? Leave blank for the normal amount (only businesses where it's 6–10am right now). A number sends that many now, any time.</p>
+    <input id="cnt" inputmode="numeric" placeholder="Blank = normal amount">
+    <button class="go" id="gobtn">Run now</button>
+    <button class="lnk" id="forget">Remove GitHub key from this phone</button>
+  </div>
+</div></div>
 <canvas id="cf"></canvas>
 <script>
 {
@@ -398,21 +434,50 @@ async function dec(k,p){
  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.slice(0,12)},key,raw.slice(12));
  return JSON.parse(new TextDecoder().decode(pt));}
 /* numbers come from data.json; older versions of the bot put them inside index.html instead: use whichever is newer */
+const BOT='lukepear64-rgb/preview-bot',SITE='lukepear64-rgb/previews',FOLDER=location.pathname.split('/').filter(Boolean)[1]||'';
 async function load(k){
- const v='?v='+Date.now();
+ const v='?v='+Date.now(),tok=LS.get('gh','');
+ /* GitHub Pages can lag or skip updates, so also read the file straight from GitHub (fresh within seconds) */
+ const c=fetch('https://raw.githubusercontent.com/'+SITE+'/main/'+FOLDER+'/data.json'+v,{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>j&&dec(k,j.p)).catch(()=>null);
+ const d=tok?fetch('https://api.github.com/repos/'+SITE+'/contents/'+FOLDER+'/data.json',{cache:'no-store',headers:{Authorization:'Bearer '+tok,Accept:'application/vnd.github.raw+json'}})
+  .then(r=>r.ok?r.json():null).then(j=>j&&dec(k,j.p)).catch(()=>null):null;
  const a=fetch('data.json'+v,{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>j&&dec(k,j.p)).catch(()=>null);
  const b=fetch('index.html'+v,{cache:'no-store'}).then(r=>r.ok?r.text():'').then(h=>{const m=h.match(/const PAYLOAD="([A-Za-z0-9+\/=]{20,})"/);return m?dec(k,m[1]):null;}).catch(()=>null);
- const got=(await Promise.all([a,b])).filter(Boolean);
+ const got=(await Promise.all([a,b,c,d])).filter(Boolean);
  if(!got.length)throw new Error('no data');
- return got.sort((x,y)=>(y.rows.length-x.rows.length)||y.updated.localeCompare(x.updated))[0];}
+ return got.sort((x,y)=>y.updated.localeCompare(x.updated)||(y.rows.length-x.rows.length))[0];}
 async function refresh(manual){const b=$('#rf');if(b.classList.contains('busy'))return;b.classList.remove('ok');b.classList.add('busy');swapText($('#rfl'),'Checking');
  try{const d=await load(KEY);render(d.rows,d.updated,manual);b.classList.remove('busy');b.classList.add('ok');swapText($('#rfl'),'Up to date');
   setTimeout(()=>{b.classList.remove('ok');swapText($('#rfl'),'Refresh');},2200);}
  catch(e){b.classList.remove('busy');swapText($('#rfl'),'Refresh');if(manual)toast('Couldn\'t refresh. Check your connection.');}}
-const VER='1287b3b7ae';
+const VER='0054b8f321';
 async function selfUpdate(){try{const h=await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'}).then(r=>r.text());
  const m=h.match(/const VER='([^']+)'/);if(m&&m[1]!==VER&&m[1]!=='APP'+'VER')location.replace(location.pathname+'?v='+Date.now()+location.hash);}catch(e){}}
 $('#rf').onclick=()=>{selfUpdate();refresh(true);};
+/* Run button: starts the bot on GitHub (needs a key that can only run the bot, kept on this phone) */
+const gh=(path,opt={})=>fetch('https://api.github.com/repos/'+BOT+path,{...opt,cache:'no-store',headers:{Authorization:'Bearer '+LS.get('gh',''),Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(opt.body?{'Content-Type':'application/json'}:{})}});
+const ago=s=>{const m=Math.round((Date.now()-new Date(s))/60000);return m<1?'just now':m<60?m+' min ago':Math.round(m/60)+' h ago';};
+let stTimer;
+async function runStatus(){try{const r=await gh('/actions/workflows/daily.yml/runs?per_page=1');if(r.status===401)return $('#runst').textContent='Your GitHub key has expired or is wrong. Remove it and add a new one.';
+ const j=await r.json(),x=j.workflow_runs&&j.workflow_runs[0];if(!x)return $('#runst').textContent='No runs yet.';
+ $('#runst').textContent=x.status==='completed'?`Last run finished ${ago(x.updated_at)} (${x.conclusion==='success'?'OK':x.conclusion}).`:`Running now (started ${ago(x.run_started_at||x.created_at)}). Emails are going out.`;}
+ catch(e){$('#runst').textContent='Couldn\'t check the bot right now.';}}
+function openRun(){const has=!!LS.get('gh','');$('#needtok').hidden=has;$('#hastok').hidden=!has;$('#sheetbg').classList.add('open');
+ if(has){runStatus();clearInterval(stTimer);stTimer=setInterval(runStatus,10000);}}
+function closeRun(){$('#sheetbg').classList.remove('open');clearInterval(stTimer);}
+$('#runb').onclick=openRun;$('#sheetbg').onclick=e=>{if(e.target.id==='sheetbg')closeRun();};
+$('#tokbtn').onclick=async()=>{const v=$('#tokin').value.trim();if(!/^(github_pat_|ghp_)\w{20,}$/.test(v))return toast('That doesn\'t look like a GitHub key');
+ LS.set('gh',v);const r=await gh('/actions/workflows/daily.yml').catch(()=>null);
+ if(!r||!r.ok){LS.set('gh','');return toast('GitHub didn\'t accept that key. Check the steps.');}
+ $('#tokin').value='';toast('Connected');openRun();};
+$('#forget').onclick=()=>{LS.set('gh','');closeRun();toast('Key removed from this phone');};
+$('#gobtn').onclick=async()=>{const n=$('#cnt').value.trim();if(n&&!/^\d{1,3}$/.test(n))return toast('Type a number, or leave it blank');
+ const b=$('#gobtn');b.disabled=true;b.textContent='Starting…';
+ try{const r=await gh('/actions/workflows/daily.yml/dispatches',{method:'POST',body:JSON.stringify({ref:'main',inputs:n?{count:n}:{}})});
+  if(r.status===204){toast(n?`Started: sending ${n} emails`:'Started! Emails go out in about 2 minutes');$('#cnt').value='';setTimeout(runStatus,4000);}
+  else toast(r.status===401||r.status===403?'Your GitHub key can\'t run the bot. Remove it and add a new one.':'GitHub said no ('+r.status+'). Try again.');}
+ catch(e){toast('Couldn\'t reach GitHub. Check your connection.');}
+ b.disabled=false;b.textContent='Run now';};
 function ask(msg){$('#app').hidden=true;$('#keybox').hidden=false;$('#keyerr').textContent=msg||'';
  const go=async()=>{const inp=$('#keyin'),v=inp.value.trim(),k=(v.split('#').pop()||'').toLowerCase();
   const fail=m=>{$('#keyerr').textContent=m;inp.classList.add('bad');$('#keybox').classList.remove('shake');void $('#keybox').offsetWidth;$('#keybox').classList.add('shake');};
