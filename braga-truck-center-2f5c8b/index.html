@@ -177,10 +177,10 @@ footer .brand { color: #fff; font-size: 30px; }
 @keyframes ring { 0%, 100% { transform: none; } 4% { transform: rotate(-14deg); } 8% { transform: rotate(12deg); } 12% { transform: rotate(-8deg); } 16% { transform: none; } }
 
 /* scroll reveal */
-.reveal { opacity: 0; transform: translateY(40px); transition: opacity 1s var(--ease), transform 1s var(--ease); transition-delay: calc(var(--d, 0) * 110ms); }
-.reveal.in { opacity: 1; transform: none; }
-.frame .img { clip-path: inset(0 0 100% 0); transition: clip-path 1.4s var(--ease) .2s; }
-.frame.in .img { clip-path: inset(0 0 0 0); }
+.reveal { transition: opacity .6s var(--ease), transform .6s var(--ease); transition-delay: calc(var(--d, 0) * 80ms); }
+.anim .reveal:not(.in) { opacity: 0; transform: translateY(24px); }
+.frame .img { transition: clip-path 1s var(--ease) .1s; }
+.anim .frame:not(.in) .img { clip-path: inset(0 0 100% 0); }
 
 @media (max-width: 900px) {
   .links a.l { display: none; }
@@ -197,8 +197,8 @@ footer .brand { color: #fff; font-size: 30px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
-  .reveal, .fade-up, .hero h1 .w > span { opacity: 1; transform: none; }
-  .frame .img { clip-path: none; }
+  .reveal, .anim .reveal:not(.in), .fade-up, .hero h1 .w > span { opacity: 1; transform: none; }
+  .frame .img, .anim .frame:not(.in) .img { clip-path: none; }
 }
 </style>
 </head>
@@ -305,10 +305,17 @@ footer .brand { color: #fff; font-size: 30px; }
   function onScroll() { nav.classList.toggle("solid", window.scrollY > 60); }
   window.addEventListener("scroll", onScroll, { passive: true });
   onScroll();
-  var io = new IntersectionObserver(function (entries) {
-    entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
-  }, { threshold: 0.15, rootMargin: "0px 0px -40px 0px" });
-  document.querySelectorAll(".reveal").forEach(function (el) { io.observe(el); });
+  // text is always visible; it only fades in when this script runs, and never stays hidden
+  var els = [].slice.call(document.querySelectorAll(".reveal"));
+  function check() {
+    var h = window.innerHeight * 1.15;
+    els = els.filter(function (el) { if (el.getBoundingClientRect().top < h) { el.classList.add("in"); return false; } return true; });
+  }
+  document.documentElement.classList.add("anim");
+  check();
+  window.addEventListener("scroll", check, { passive: true });
+  window.addEventListener("resize", check);
+  setTimeout(function () { els.forEach(function (el) { el.classList.add("in"); }); els = []; }, 5000);
 })();
 </script>
 <script>(function(){try{var d={"t": "cws-633bdef3f943fed84c1a8c02", "title": "Braga Truck Center opened their preview", "info": "Call +1-346-500-8083 (auto repair shop \u00b7 Houston)", "click": "tel:+13465008083"};if(localStorage.getItem('cws_me'))return;if(/bot|crawl|spider|scan|preview|headless/i.test(navigator.userAgent))return;var k='cws_v'+location.pathname;if(sessionStorage.getItem(k))return;setTimeout(function(){sessionStorage.setItem(k,'1');fetch('https://ntfy.sh/',{method:'POST',mode:'no-cors',keepalive:true,headers:{'Content-Type':'text/plain'},body:JSON.stringify({topic:d.t,title:d.title,message:d.info+'\n'+location.pathname,tags:['eyes'],click:d.click})});},4000);}catch(e){}})();</script></body>
